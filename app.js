@@ -2179,13 +2179,15 @@ async function stFetchTargeting(c){
     adsets:sets.map(stSummarizeAdset)};
 }
 async function stLoadTargeting(force){
-  if(stTgLoading) return; stTgLoading=true;
+  if(stTgLoading) return;
+  const list=state.campaigns.filter(c=>c.platform==='meta'&&c.source==='api'&&c.status!=='encerrada'&&(force||(!state.targeting[c.id]&&!stTgTried[c.id])));
+  if(!list.length) return;
+  stTgLoading=true;
   try{
-    const list=state.campaigns.filter(c=>c.platform==='meta'&&c.source==='api'&&c.status!=='encerrada'&&(force||(!state.targeting[c.id]&&!stTgTried[c.id])));
     for(let i=0;i<list.length;i+=3){
       await Promise.all(list.slice(i,i+3).map(c=>{stTgTried[c.id]=1;return stFetchTargeting(c).catch(()=>{});}));
     }
-    if(list.length){saveState();}
+    saveState();
   }finally{stTgLoading=false;}
   if(document.getElementById('page-strategies')?.classList.contains('active')) renderStrategies();
 }
