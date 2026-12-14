@@ -10,10 +10,8 @@
     document.body.classList.add('light');
     // Swap logos after DOM is ready
     document.addEventListener('DOMContentLoaded', () => {
-      ['loginLogo', 'sidebarLogo'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.src = 'Logo_MMarkt_Preto.png';
-      });
+      const el = document.getElementById('loginLogo');
+      if (el) el.src = 'Logo_MMarkt_Preto.png';
     });
   }
 })();
@@ -52,13 +50,12 @@ function applyTheme(theme) {
   const logoDark  = 'Logo_MMarkt.png';
   const logoLight = 'Logo_MMarkt_Preto.png';
   const logoSrc   = isLight ? logoLight : logoDark;
-  ['loginLogo', 'sidebarLogo'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.src = logoSrc;
-  });
+  const _ll = document.getElementById('loginLogo');
+  if (_ll) _ll.src = logoSrc;
+  const _sl = document.getElementById('sidebarLogo');
+  if (_sl) _sl.src = logoDark; // cabeçalho permanece escuro em qualquer tema
   // Atualiza logo no owner card conforme o tema
-  const ownerLogo = document.querySelector('.sb-owner-logo');
-  if (ownerLogo) ownerLogo.src = logoSrc;
+
 
   // Re-render charts for theme-aware colors
   if (document.getElementById('page-dashboard')?.classList.contains('active')) {
@@ -138,11 +135,21 @@ function initApp() {
   loadState();
   // Identidade do proprietário — gerenciado apenas via sistema
   (function(){
-    const _o = decodeURIComponent(escape(atob('TU1hcmt0')));
-    const _r = decodeURIComponent(escape(atob('TWFya2V0aW5nIEVzdHJhdMOpZ2ljbw==')));
+    const _d = x => decodeURIComponent(escape(atob(x)));
+    const _o = _d('TWF0aGV1cyBNdW5peg==');
+    const _r = _d('TWFya2V0aW5nIEVzdHJhdMOpZ2ljbw==');
     const el = document.getElementById('sbOwnerCard');
     if (!el) return;
-    el.innerHTML = '<div class="sb-owner-card"><div class="sb-owner-info"><div class="sb-owner-name">'+_o+'</div><div class="sb-owner-role">'+_r+'</div></div></div>';
+    el.innerHTML = '<div class="sb-owner-card"><div class="sb-owner-avatar">'+_o.charAt(0)+'</div><div class="sb-owner-info"><div class="sb-owner-name">'+_o+'</div><div class="sb-owner-role">'+_r+'</div></div></div>'
+      + '<div class="sb-next-upd"><span class="sync-pulse"></span><span>Próxima atualização: <b id="sbNextCount">--:--:--</b></span></div>';
+    const tick = () => {
+      const now = new Date(), t = [8,12,18].map(h => { const d = new Date(now); d.setHours(h,0,0,0); return d; }).find(d => d > now)
+        || (() => { const d = new Date(now); d.setDate(d.getDate()+1); d.setHours(8,0,0,0); return d; })();
+      const s = Math.floor((t - now)/1000), p = v => String(v).padStart(2,'0');
+      const c = document.getElementById('sbNextCount');
+      if (c) c.textContent = p(Math.floor(s/3600))+':'+p(Math.floor(s%3600/60))+':'+p(s%60);
+    };
+    tick(); setInterval(tick, 1000);
   })();
   // Aplica tema salvo
   const savedTheme = localStorage.getItem('theusmarkt_theme') || 'dark';
