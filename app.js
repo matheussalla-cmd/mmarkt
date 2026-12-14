@@ -2124,6 +2124,118 @@ function renderTopAds(){
 }
 
 // ─── ESTRATÉGIAS DE CAMPANHAS (dados da API Meta) ────────────
+
+// ─── SEGMENTAÇÃO / CONFIGURAÇÃO DAS CAMPANHAS (API Meta) ─────
+const ST_PLAT={facebook:'Facebook',instagram:'Instagram',messenger:'Messenger',audience_network:'Audience Network',threads:'Threads',whatsapp:'WhatsApp'};
+const ST_POS={feed:'Feed',story:'Stories',reels:'Reels',video_feeds:'Feed de vídeos',search:'Busca',marketplace:'Marketplace',right_hand_column:'Coluna direita',instream_video:'Vídeos in-stream',profile_feed:'Feed do perfil',explore:'Explorar',explore_home:'Home do Explorar',ig_search:'Busca do Instagram',profile_reels:'Reels do perfil',facebook_reels:'Reels do Facebook',facebook_reels_overlay:'Overlay de Reels',an_classic:'Nativo/banner/intersticial',rewarded_video:'Vídeo premiado',instant_article:'Instant Articles',messenger_inbox:'Inbox do Messenger',messenger_stories:'Stories do Messenger',sponsored_messages:'Mensagens patrocinadas',home:'Home'};
+const ST_OPT={LEAD_GENERATION:'Geração de cadastros',QUALITY_LEAD:'Leads de qualidade',CONVERSATIONS:'Conversas',REACH:'Alcance',IMPRESSIONS:'Impressões',LINK_CLICKS:'Cliques no link',LANDING_PAGE_VIEWS:'Visualizações da página',OFFSITE_CONVERSIONS:'Conversões no site',VALUE:'Valor de conversão',THRUPLAY:'ThruPlay',POST_ENGAGEMENT:'Engajamento',PAGE_LIKES:'Curtidas na página',APP_INSTALLS:'Instalações',QUALITY_CALL:'Ligações de qualidade',VISIT_INSTAGRAM_PROFILE:'Visitas ao perfil'};
+const ST_BID={LOWEST_COST_WITHOUT_CAP:'Menor custo',LOWEST_COST_WITH_BID_CAP:'Limite de lance',COST_CAP:'Limite de custo',LOWEST_COST_WITH_MIN_ROAS:'ROAS mínimo'};
+const ST_DEST={WEBSITE:'Site',ON_AD:'No anúncio (formulário)',WHATSAPP:'WhatsApp',MESSENGER:'Messenger',INSTAGRAM_DIRECT:'Direct do Instagram',PHONE_CALL:'Ligação',APP:'App'};
+if(!state.targeting) state.targeting={};
+let stTgLoading=false, stTgTried={};
+
+function stSummarizeAdset(a){
+  const t=a.targeting||{}, g=t.geo_locations||{};
+  const flex=(t.flexible_spec||[]);
+  const names=k=>flex.flatMap(f=>(f[k]||[]).map(x=>x.name)).filter(Boolean);
+  const gen=(t.genders&&t.genders.length&&t.genders.length<2)?(t.genders[0]===1?'Homens':'Mulheres'):'Todos';
+  return {
+    id:a.id,name:a.name,status:a.effective_status||a.status,
+    ageMin:t.age_min||18, ageMax:t.age_max||65, gender:gen,
+    countries:g.countries||[], regions:(g.regions||[]).map(r=>r.name),
+    cities:(g.cities||[]).map(c=>c.name+(c.radius?` (+${c.radius}${c.distance_unit==='mile'?' mi':' km'})`:'')),
+    pins:(g.custom_locations||[]).map(p=>({name:p.name||p.address_string||'Pin',lat:p.latitude,lng:p.longitude,radius:p.radius,unit:p.distance_unit})),
+    places:(g.places||[]).map(p=>p.name), zips:(g.zips||[]).map(z=>z.name||z.key),
+    interests:[...names('interests'),...names('behaviors'),...names('life_events'),...names('work_positions'),...names('industries')],
+    audiences:(t.custom_audiences||[]).map(x=>x.name||x.id),
+    excluded:(t.excluded_custom_audiences||[]).map(x=>x.name||x.id),
+    platforms:t.publisher_platforms||[],
+    positions:[...(t.facebook_positions||[]).map(p=>'Facebook · '+(ST_POS[p]||p)),...(t.instagram_positions||[]).map(p=>'Instagram · '+(ST_POS[p]||p)),...(t.messenger_positions||[]).map(p=>'Messenger · '+(ST_POS[p]||p)),...(t.audience_network_positions||[]).map(p=>'Audience Network · '+(ST_POS[p]||p))],
+    devices:t.device_platforms||[],
+    advAudience:t.targeting_automation?.advantage_audience===1,
+    advPlacements:!(t.publisher_platforms&&t.publisher_platforms.length),
+    opt:ST_OPT[a.optimization_goal]||a.optimization_goal||'—',
+    bid:ST_BID[a.bid_strategy]||a.bid_strategy||'—',
+    dest:ST_DEST[a.destination_type]||a.destination_type||'',
+    budget:a.daily_budget?(parseInt(a.daily_budget)/100):(a.lifetime_budget?(parseInt(a.lifetime_budget)/100):0),
+    budgetType:a.daily_budget?'dia':(a.lifetime_budget?'total':'')
+  };
+}
+async function stFetchTargeting(c){
+  const acc=state.accounts.find(a=>a.id===c.accountId);
+  if(!acc||!acc.token||!c.metaId) return;
+  let camp={},sets=[],err=null;
+  try{camp=await fetchMetaAPI(c.metaId,{access_token:acc.token,fields:'smart_promotion_type,daily_budget,lifetime_budget,bid_strategy,buying_type,special_ad_categories'});}catch(e){}
+  try{
+    const r=await fetchMetaAPI(`${c.metaId}/adsets`,{access_token:acc.token,fields:'id,name,status,effective_status,optimization_goal,bid_strategy,daily_budget,lifetime_budget,destination_type,targeting',limit:50});
+    sets=r.data||[];
+  }catch(e){err=e.message;}
+  state.targeting[c.id]={fetchedAt:new Date().toISOString(),error:err,
+    cbo:!!(camp.daily_budget||camp.lifetime_budget),
+    advCampaign:/ADVANTAGE|AUTOMATED_SHOPPING/i.test(camp.smart_promotion_type||''),
+    smart:camp.smart_promotion_type||'',
+    buying:camp.buying_type||'',
+    special:camp.special_ad_categories||[],
+    adsets:sets.map(stSummarizeAdset)};
+}
+async function stLoadTargeting(force){
+  if(stTgLoading) return; stTgLoading=true;
+  try{
+    const list=state.campaigns.filter(c=>c.platform==='meta'&&c.source==='api'&&c.status!=='encerrada'&&(force||(!state.targeting[c.id]&&!stTgTried[c.id])));
+    for(let i=0;i<list.length;i+=3){
+      await Promise.all(list.slice(i,i+3).map(c=>{stTgTried[c.id]=1;return stFetchTargeting(c).catch(()=>{});}));
+    }
+    if(list.length){saveState();}
+  }finally{stTgLoading=false;}
+  if(document.getElementById('page-strategies')?.classList.contains('active')) renderStrategies();
+}
+function stTargetHtml(c){
+  const info=state.targeting[c.id];
+  if(!info){
+    return `<div class="strat-target"><div class="strat-plan-title">🎯 Segmentação e configuração</div><div class="strat-t-empty">${c.source==='api'?(stTgLoading?'Carregando da API Meta...':'Ainda não carregado.'):'Disponível apenas para campanhas sincronizadas pela API.'} ${c.source==='api'&&!stTgLoading?`<button class="btn-sm" onclick="stLoadOne('${c.id}')">Carregar agora</button>`:''}</div></div>`;
+  }
+  if(info.error&&!info.adsets.length) return `<div class="strat-target"><div class="strat-plan-title">🎯 Segmentação e configuração</div><div class="strat-t-empty">Não foi possível ler os conjuntos: ${stEsc(info.error)} <button class="btn-sm" onclick="stLoadOne('${c.id}')">Tentar de novo</button></div></div>`;
+  const S=info.adsets, u=k=>[...new Set(S.flatMap(a=>a[k]))];
+  const ageMin=S.length?Math.min(...S.map(a=>a.ageMin)):'—', ageMax=S.length?Math.max(...S.map(a=>a.ageMax)):'—';
+  const genders=[...new Set(S.map(a=>a.gender))].join(' / ')||'—';
+  const tags=(arr,cls)=>arr.length?arr.map(x=>`<span class="strat-tag ${cls||''}">${stEsc(x)}</span>`).join(''):'<span class="strat-t-none">—</span>';
+  const pins=S.flatMap(a=>a.pins);
+  const pinHtml=pins.length?pins.map(p=>`<a class="strat-tag pin" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${p.lat},${p.lng}">📍 ${stEsc(p.name)}${p.radius?` · raio ${p.radius}${p.unit==='mile'?' mi':' km'}`:''}</a>`).join(''):'<span class="strat-t-none">Nenhum pin</span>';
+  const places=[...u('countries'),...u('regions'),...u('places'),...u('zips')];
+  const advA=S.length&&S.every(a=>a.advAudience), advAny=S.some(a=>a.advAudience);
+  const advP=S.length&&S.every(a=>a.advPlacements), advPAny=S.some(a=>a.advPlacements);
+  const onoff=(on,part)=>`<span class="strat-adv ${on?'on':part?'part':'off'}">${on?'Ativado':part?'Parcial':'Desativado'}</span>`;
+  const plats=u('platforms').map(p=>ST_PLAT[p]||p);
+  const budgets=S.filter(a=>a.budget>0);
+  const row=(l,v)=>`<div class="strat-t-row"><div class="strat-t-lbl">${l}</div><div class="strat-t-val">${v}</div></div>`;
+  return `<div class="strat-target">
+    <div class="strat-plan-title">🎯 Segmentação e configuração <span class="strat-t-note">${S.length} conjunto(s) · lido da API Meta</span></div>
+    <div class="strat-t-grid">
+      ${row('Faixa etária',`<b>${ageMin}–${ageMax}${ageMax>=65?'+':''} anos</b> · ${stEsc(genders)}`)}
+      ${row('Cidades',tags(u('cities')))}
+      ${row('Estados / países / locais',tags(places))}
+      ${row('Pin de localização',pinHtml)}
+      ${row('Segmentação (interesses/comportamentos)',tags(u('interests'),'int'))}
+      ${row('Públicos personalizados',tags(u('audiences'),'aud'))}
+      ${u('excluded').length?row('Públicos excluídos',tags(u('excluded'),'exc')):''}
+      ${row('Plataformas',advPAny&&!plats.length?'<span class="strat-t-none">Automático (todas)</span>':tags(plats))}
+      ${row('Posicionamentos',advP?'<span class="strat-t-none">Automáticos (Advantage+)</span>':tags(u('positions')))}
+      ${u('devices').length?row('Dispositivos',tags(u('devices'))):''}
+      ${row('Advantage+',`<span class="strat-adv-wrap">Público ${onoff(advA,advAny)}</span><span class="strat-adv-wrap">Posicionamentos ${onoff(advP,advPAny)}</span><span class="strat-adv-wrap">Orçamento da campanha ${onoff(info.cbo,false)}</span>${info.advCampaign?`<span class="strat-adv-wrap">Campanha Advantage+ ${onoff(true,false)}</span>`:''}`)}
+      ${row('Otimização',tags(u('opt').filter(x=>x!=='—')))}
+      ${row('Estratégia de lance',tags(u('bid').filter(x=>x!=='—')))}
+      ${u('dest').filter(Boolean).length?row('Destino',tags(u('dest').filter(Boolean))):''}
+      ${budgets.length?row('Orçamento dos conjuntos',budgets.map(a=>`<span class="strat-tag">${fmt.brl(a.budget)}/${a.budgetType}</span>`).join('')):''}
+      ${info.special&&info.special.length&&!(info.special.length===1&&info.special[0]==='NONE')?row('Categoria especial',tags(info.special)):''}
+    </div>
+    ${S.length>1?`<details class="strat-sets"><summary>Ver por conjunto de anúncios (${S.length})</summary>${S.map(a=>`<div class="strat-set"><b>${stEsc(a.name)}</b> <span class="badge ${a.status==='ACTIVE'?'ativa':'pausada'}">${a.status==='ACTIVE'?'ativa':'pausada'}</span><div>${a.ageMin}–${a.ageMax}${a.ageMax>=65?'+':''} · ${stEsc(a.gender)} · ${stEsc([...a.cities,...a.regions,...a.countries].slice(0,6).join(', ')||'—')}${a.pins.length?' · 📍'+a.pins.length+' pin(s)':''} · Advantage+ público: ${a.advAudience?'sim':'não'} · posic.: ${a.advPlacements?'automáticos':'manuais'}</div></div>`).join('')}</details>`:''}
+  </div>`;
+}
+async function stLoadOne(id){
+  const c=state.campaigns.find(x=>x.id===id); if(!c) return;
+  showToast('Buscando segmentação...','info');
+  await stFetchTargeting(c).catch(()=>{}); saveState(); renderStrategies();
+}
 function stEsc(t){return String(t==null?'':t).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));}
 function stAnalyze(c){
   const ctr=c.impressions>0?(c.clicks/c.impressions)*100:(c.ctr||0);
@@ -2159,7 +2271,7 @@ async function syncStrategies(){
   const btn=document.getElementById('stSyncBtn');
   if(!state.accounts.some(a=>!a.isDemo&&a.platform==='meta'&&a.token)){showToast('Cadastre uma conta Meta em Contas & Tokens','error');return;}
   if(btn){btn.disabled=true;btn.textContent='Sincronizando...';}
-  try{await syncAllAccounts();}catch(e){showToast('Erro: '+e.message,'error');}
+  try{await syncAllAccounts();await stLoadTargeting(true);}catch(e){showToast('Erro: '+e.message,'error');}
   if(btn){btn.disabled=false;btn.textContent='↻ Atualizar via API Meta';}
   renderStrategies();
 }
@@ -2212,10 +2324,12 @@ function renderStrategies(){
         ${c.revenue>0?chip('ROAS',a.roas.toFixed(2)+'x',a.roas>=4?'good':a.roas>=2?'med':'bad'):''}
       </div>
       <div class="impr-items">${a.issues.map(t=>`<div class="impr-item ${t.t}"><div class="impr-item-icon">${t.i}</div><div><div class="impr-item-title">${t.h}</div><div class="impr-item-desc">${t.d}</div></div></div>`).join('')}</div>
+      ${stTargetHtml(c)}
       <div class="strat-plan"><div class="strat-plan-title">📌 Estratégia recomendada</div><ol>${a.plan.slice(0,4).map(p=>`<li>${p}</li>`).join('')}</ol></div>
       <div style="margin-top:14px"><button class="btn-primary" style="padding:7px 14px;font-size:12px" onclick="goToAI('${c.id}')">🤖 Análise Profunda com IA</button></div>
     </div>`;
   }).join('');
+  stLoadTargeting(false);
 }
 
 function calcScore(roas,ctr,c){let s=0;if(roas>=5)s+=35;else if(roas>=3)s+=25;else if(roas>=2)s+=15;else s+=5;if(ctr>=3)s+=25;else if(ctr>=1.5)s+=18;else if(ctr>=0.8)s+=10;else s+=3;if(c.status==='ativa')s+=10;if(c.conversions>50)s+=20;else if(c.conversions>20)s+=14;else s+=6;return Math.min(s,100);}
