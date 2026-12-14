@@ -1140,3 +1140,22 @@ body.light .sb-owner-card { background: rgba(240,192,64,0.07); border-color: rgb
 .sb-owner-card .sb-owner-info {
   width: 100%;
 }
+
+/* ── Estratégias de Campanhas ── */
+.strat-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px;}
+.strat-sync{font-size:11px;color:var(--text2);}
+.strat-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:18px;}
+.strat-kpi{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:14px;text-align:center;}
+.strat-kpi-val{font-size:24px;font-weight:800;}
+.strat-kpi-val.good{color:var(--green);}.strat-kpi-val.med{color:var(--gold);}.strat-kpi-val.bad{color:var(--red);}
+.strat-kpi-lbl{font-size:11px;color:var(--text2);margin-top:2px;}
+.strat-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;}
+.strat-chip{font-size:11px;padding:4px 10px;border-radius:20px;background:var(--bg3);border:1px solid var(--border);color:var(--text2);}
+.strat-chip b{color:var(--text);}
+.strat-chip.good{border-color:rgba(62,207,142,.4);}.strat-chip.good b{color:var(--green);}
+.strat-chip.med{border-color:rgba(240,192,64,.4);}.strat-chip.med b{color:var(--gold);}
+.strat-chip.bad{border-color:rgba(248,113,113,.4);}.strat-chip.bad b{color:var(--red);}
+.strat-plan{margin-top:14px;padding:12px 16px;background:var(--bg3);border:1px solid var(--border);border-radius:9px;}
+.strat-plan-title{font-size:12px;font-weight:700;margin-bottom:6px;color:var(--accent);}
+.strat-plan ol{margin:0;padding-left:18px;font-size:12px;color:var(--text2);line-height:1.6;}
+@media(max-width:768px){.strat-kpis{grid-template-columns:repeat(2,1fr);}}

@@ -156,7 +156,7 @@ function initApp() {
   renderDashboard();
   renderCampaigns();
   renderTopAds();
-  renderImprovements();
+  renderStrategies();
   renderCompetitors();
   renderAccountsList();
   renderSchedule();
@@ -458,7 +458,7 @@ async function syncAllAccounts() {
   if (total > 0) {
     state.updateLog.unshift({ time: new Date().toISOString(), msg: `${total} campanha(s) sincronizada(s) via API`, type: 'success' });
     saveState(); updateSyncText();
-    renderDashboard(); renderCampaigns(); renderTopAds(); renderImprovements();
+    renderDashboard(); renderCampaigns(); renderTopAds(); renderStrategies();
     showToast(`✅ ${total} campanha(s) sincronizada(s)!`, 'success');
   }
 }
@@ -731,7 +731,7 @@ function markdownToHTML(md) {
 // ─── NAVIGATION ──────────────────────────────────────────────
 const pageTitles = {
   dashboard:'Dashboard', campaigns:'Campanhas',
-  improvements:'Melhorias', aianalysis:'Análise com IA',
+  strategies:'Estratégias de Campanhas', aianalysis:'Análise com IA',
   market:'Pesquisa de Mercado', accounts:'Contas & Tokens', schedule:'Atualizações'
 };
 
@@ -744,7 +744,7 @@ function go(page, btn) {
   if (btn) btn.classList.add('active');
   document.getElementById('pageTitle').textContent = pageTitles[page] || page;
   ({ dashboard:renderDashboard, campaigns:renderCampaigns,
-     improvements:renderImprovements, aianalysis:renderAIAnalysis,
+     strategies:renderStrategies, aianalysis:renderAIAnalysis,
      market:renderCompetitors, accounts:renderAccountsList, schedule:renderSchedule })[page]?.();
 }
 
@@ -2116,42 +2116,102 @@ function renderTopAds(){
   }).join('');
 }
 
-// ─── IMPROVEMENTS ────────────────────────────────────────────
-function renderImprovements(){
-  const camps=getFilteredCampaigns();
-  const grid=document.getElementById('imprGrid');
-  if(!camps.length){grid.innerHTML=`<div class="empty-state"><span class="empty-icon">🚀</span><p>Sem campanhas.</p></div>`;return;}
-  grid.innerHTML=camps.map(c=>{
-    const roas=c.revenue/c.spend,ctr=(c.clicks/c.impressions)*100;
-    const cpc=c.spend/c.clicks,cpa=c.conversions>0?c.spend/c.conversions:0;
-    const score=calcScore(roas,ctr,c);
-    const sc=score>=70?'good':score>=45?'med':'bad';
-    const tips=generateTips(c,roas,ctr,cpc,cpa);
+// ─── ESTRATÉGIAS DE CAMPANHAS (dados da API Meta) ────────────
+function stEsc(t){return String(t==null?'':t).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));}
+function stAnalyze(c){
+  const ctr=c.impressions>0?(c.clicks/c.impressions)*100:(c.ctr||0);
+  const cpc=c.clicks>0?c.spend/c.clicks:0;
+  const cpa=c.conversions>0?c.spend/c.conversions:0;
+  const roas=c.spend>0?(c.revenue||0)/c.spend:0;
+  const freq=c.frequency||0;
+  let score=100; const issues=[]; const plan=[];
+  if(c.status==='ativa'&&c.spend>0&&!c.conversions){score-=30;issues.push({t:'critical',i:'🚫',h:'Sem resultados',d:'Campanha ativa gastando sem gerar resultado no período.'});plan.push('Verificar evento de conversão/pixel e a mensagem de destino; se continuar zerada em 3–5 dias, pausar e reestruturar.');}
+  if(c.impressions>0){
+    if(ctr<1){score-=25;issues.push({t:'critical',i:'🎨',h:'CTR baixo',d:`CTR de ${ctr.toFixed(2)}% — criativos não geram interesse.`});plan.push('Testar 3 novos criativos com hooks diferentes nos primeiros 3 segundos e novas imagens principais.');}
+    else if(ctr<2){score-=10;issues.push({t:'warning',i:'📝',h:'CTR abaixo do ideal',d:`CTR de ${ctr.toFixed(2)}%. Há espaço para melhorar copy e criativo.`});plan.push('Variar headline e CTA mantendo o público; manter o criativo vencedor como controle.');}
+  }
+  if(cpc>5){score-=20;issues.push({t:'critical',i:'💸',h:'CPC alto',d:`R$ ${cpc.toFixed(2)} por clique.`});plan.push('Revisar segmentação e posicionamentos; excluir placements de baixo desempenho.');}
+  if(cpa>80){score-=20;issues.push({t:'critical',i:'🎯',h:'Custo por resultado alto',d:`R$ ${cpa.toFixed(2)} por resultado.`});plan.push('Otimizar para o evento de maior intenção, refinar público/lookalike e revisar a página ou conversa de destino.');}
+  if(c.status==='ativa'&&c.budget>0&&c.budget<30){score-=10;issues.push({t:'warning',i:'💰',h:'Orçamento baixo',d:`Orçamento de R$ ${c.budget.toFixed(2)} limita a fase de aprendizado.`});plan.push('Subir o orçamento diário para destravar o aprendizado do algoritmo.');}
+  if(freq>5){score-=15;issues.push({t:'critical',i:'🔄',h:'Saturação de público',d:`Frequência de ${freq.toFixed(1)}x.`});plan.push('Renovar criativos e expandir o público ou excluir quem já converteu.');}
+  else if(freq>3.5){issues.push({t:'warning',i:'🔄',h:'Frequência subindo',d:`Frequência de ${freq.toFixed(1)}x — atenção à saturação.`});plan.push('Preparar novos criativos antes que a frequência passe de 5x.');}
+  score=Math.max(0,score);
+  if(score>=70&&c.status==='ativa'&&c.conversions>0){issues.push({t:'opportunity',i:'🚀',h:'Pronta para escalar',d:'Indicadores saudáveis com resultados consistentes.'});plan.unshift('Escalar o orçamento em 20% a cada 3 dias, monitorando CPA e frequência.');}
+  if(c.status==='pausada'&&score>=70){issues.push({t:'opportunity',i:'▶️',h:'Reativar',d:'Boa performance histórica, hoje pausada.'});plan.push('Avaliar reativação com orçamento de teste.');}
+  if(!issues.length){issues.push({t:'opportunity',i:'🌟',h:'Bem otimizada',d:'Indicadores dentro dos parâmetros.'});plan.push('Seguir com testes incrementais de criativo e público.');}
+  const level=score>=70?'healthy':score>=45?'optimize':'critical';
+  return {ctr,cpc,cpa,roas,freq,score,level,issues,plan};
+}
+function stRenderApi(){
+  const info=document.getElementById('stSyncInfo'); if(!info) return;
+  const api=state.campaigns.filter(c=>c.platform==='meta'&&c.source==='api');
+  const last=api.map(c=>c.lastSync).filter(Boolean).sort().pop();
+  info.textContent=last?('Última atualização da API: '+new Date(last).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})):'Nenhum dado da API ainda';
+}
+async function syncStrategies(){
+  const btn=document.getElementById('stSyncBtn');
+  if(!state.accounts.some(a=>!a.isDemo&&a.platform==='meta'&&a.token)){showToast('Cadastre uma conta Meta em Contas & Tokens','error');return;}
+  if(btn){btn.disabled=true;btn.textContent='Sincronizando...';}
+  try{await syncAllAccounts();}catch(e){showToast('Erro: '+e.message,'error');}
+  if(btn){btn.disabled=false;btn.textContent='↻ Atualizar via API Meta';}
+  renderStrategies();
+}
+function renderStrategies(){
+  const grid=document.getElementById('stGrid'); if(!grid) return;
+  const objSel=document.getElementById('stObjective');
+  const objNames={conversao:'Conversão',trafego:'Tráfego',leads:'Leads',awareness:'Alcance'};
+  let base=getFilteredCampaigns().filter(c=>c.platform==='meta');
+  if(objSel){
+    const cur=objSel.value||'all';
+    const objs=[...new Set(base.map(c=>c.objective||'outros'))];
+    objSel.innerHTML='<option value="all">Todos os objetivos</option>'+objs.map(o=>`<option value="${o}">${objNames[o]||o}</option>`).join('');
+    objSel.value=objs.includes(cur)?cur:'all';
+  }
+  const fo=objSel?.value||'all', fs=document.getElementById('stStatus')?.value||'open', fp=document.getElementById('stPriority')?.value||'all';
+  stRenderApi();
+  if(!base.length){
+    document.getElementById('stKpis').innerHTML='';
+    grid.innerHTML='<div class="empty-state"><span class="empty-icon">🧭</span><p>Sem campanhas do Meta. Cadastre uma conta em Contas &amp; Tokens e clique em “Atualizar via API Meta”.</p></div>';
+    return;
+  }
+  let rows=base.map(c=>({c,a:stAnalyze(c)}));
+  rows=rows.filter(({c})=>(fo==='all'||(c.objective||'outros')===fo)&&(fs==='all'||(fs==='open'?c.status!=='encerrada':c.status===fs)));
+  const total=rows.length, ativas=rows.filter(r=>r.c.status==='ativa').length;
+  const crit=rows.filter(r=>r.a.level==='critical').length, opt=rows.filter(r=>r.a.level==='optimize').length;
+  const avg=total?Math.round(rows.reduce((s,r)=>s+r.a.score,0)/total):0;
+  document.getElementById('stKpis').innerHTML=[
+    ['Campanhas',total,''],['Ativas',ativas,'good'],['🔴 Críticas',crit,crit?'bad':''],['🟡 Para otimizar',opt,opt?'med':''],['Score médio',avg,avg>=70?'good':avg>=45?'med':'bad']
+  ].map(k=>`<div class="strat-kpi"><div class="strat-kpi-val ${k[2]}">${k[1]}</div><div class="strat-kpi-lbl">${k[0]}</div></div>`).join('');
+  if(fp!=='all') rows=rows.filter(r=>r.a.level===fp);
+  rows.sort((x,y)=>x.a.score-y.a.score);
+  if(!rows.length){grid.innerHTML='<div class="empty-state"><span class="empty-icon">🧭</span><p>Nenhuma campanha com esses filtros.</p></div>';return;}
+  const chip=(l,v,cls)=>`<span class="strat-chip ${cls||''}">${l}: <b>${v}</b></span>`;
+  grid.innerHTML=rows.map(({c,a})=>{
+    const sc=a.level==='healthy'?'good':a.level==='optimize'?'med':'bad';
+    const prio={critical:'🔴 Crítico',optimize:'🟡 Otimizar',healthy:'🟢 Saudável'}[a.level];
     return `<div class="impr-card">
       <div class="impr-card-head">
-        <div><h4>${c.name}</h4><div style="font-size:12px;color:var(--text2);margin-top:4px">ROAS: ${roas.toFixed(2)}x · CTR: ${ctr.toFixed(2)}% · CPA: ${cpa>0?'R$'+cpa.toFixed(2):'—'}</div></div>
-        <div class="score-ring"><div class="score-val ${sc}">${score}</div><div class="score-lbl">Score</div></div>
+        <div><h4>${stEsc(c.name)}</h4>
+          <div style="font-size:12px;color:var(--text2);margin-top:4px"><span class="badge ${c.status}">${c.status}</span> · ${objNames[c.objective]||stEsc(c.objective||'—')} · ${prio}</div></div>
+        <div class="score-ring"><div class="score-val ${sc}">${a.score}</div><div class="score-lbl">Score</div></div>
       </div>
-      <div class="impr-items">${tips.map(t=>`<div class="impr-item ${t.type}"><div class="impr-item-icon">${t.icon}</div><div><div class="impr-item-title">${t.title}</div><div class="impr-item-desc">${t.desc}</div></div></div>`).join('')}</div>
+      <div class="strat-chips">
+        ${chip('Investido',fmt.brl(c.spend))}
+        ${chip('Resultados',fmt.num(c.conversions||0),c.status==='ativa'&&!c.conversions?'bad':'')}
+        ${chip('CPA',a.cpa>0?fmt.brl(a.cpa):'—',a.cpa>80?'bad':a.cpa>0?'good':'')}
+        ${chip('CTR',a.ctr.toFixed(2)+'%',a.ctr<1?'bad':a.ctr<2?'med':'good')}
+        ${chip('CPC',a.cpc>0?fmt.brl(a.cpc):'—',a.cpc>5?'bad':'')}
+        ${chip('Freq.',a.freq.toFixed(1)+'x',a.freq>5?'bad':a.freq>3.5?'med':'')}
+        ${c.revenue>0?chip('ROAS',a.roas.toFixed(2)+'x',a.roas>=4?'good':a.roas>=2?'med':'bad'):''}
+      </div>
+      <div class="impr-items">${a.issues.map(t=>`<div class="impr-item ${t.t}"><div class="impr-item-icon">${t.i}</div><div><div class="impr-item-title">${t.h}</div><div class="impr-item-desc">${t.d}</div></div></div>`).join('')}</div>
+      <div class="strat-plan"><div class="strat-plan-title">📌 Estratégia recomendada</div><ol>${a.plan.slice(0,4).map(p=>`<li>${p}</li>`).join('')}</ol></div>
       <div style="margin-top:14px"><button class="btn-primary" style="padding:7px 14px;font-size:12px" onclick="goToAI('${c.id}')">🤖 Análise Profunda com IA</button></div>
     </div>`;
   }).join('');
 }
-function calcScore(roas,ctr,c){let s=0;if(roas>=5)s+=35;else if(roas>=3)s+=25;else if(roas>=2)s+=15;else s+=5;if(ctr>=3)s+=25;else if(ctr>=1.5)s+=18;else if(ctr>=0.8)s+=10;else s+=3;if(c.status==='ativa')s+=10;if(c.conversions>50)s+=20;else if(c.conversions>20)s+=14;else s+=6;return Math.min(s,100);}
-function generateTips(c,roas,ctr,cpc,cpa){
-  const t=[];
-  if(roas<2)t.push({type:'critical',icon:'🔴',title:'ROAS Crítico',desc:`${roas.toFixed(2)}x está abaixo do mínimo. Pause e reestruture criativos e público-alvo.`});
-  else if(roas<3.5)t.push({type:'warning',icon:'🟡',title:'ROAS Pode Melhorar',desc:`${roas.toFixed(2)}x tem espaço. Teste novos ângulos de copy e formatos (UGC, vídeo curto).`});
-  else t.push({type:'opportunity',icon:'✅',title:'ROAS Excelente',desc:`${roas.toFixed(2)}x. Escale o orçamento 20-30% para maximizar o momento.`});
-  if(ctr<0.8)t.push({type:'critical',icon:'🎨',title:'CTR Muito Baixo',desc:`${ctr.toFixed(2)}% – criativos não atraem. Teste novos hooks e miniaturas.`});
-  else if(ctr<1.5)t.push({type:'warning',icon:'📝',title:'Melhorar Criativos',desc:`CTR ${ctr.toFixed(2)}% abaixo da média. Headlines mais diretas e imagem com pessoa real.`});
-  if(cpc>3)t.push({type:'warning',icon:'💸',title:'CPC Elevado',desc:`R$${cpc.toFixed(2)} – refine a segmentação e revise estratégia de lance.`});
-  if(c.objective==='conversao'&&ctr>2&&roas<3)t.push({type:'warning',icon:'🔗',title:'Verifique a Landing Page',desc:`Bom CTR mas ROAS baixo – gargalo provavelmente na conversão da LP.`});
-  if(c.spend>3000&&roas>=4)t.push({type:'opportunity',icon:'📈',title:'Escala Disponível',desc:`Alta performance + volume. Incremente 20% ao dia no budget com segurança.`});
-  if(t.length===0)t.push({type:'opportunity',icon:'🌟',title:'Bem Otimizada',desc:`Indicadores dentro dos parâmetros. Teste variações incrementais.`});
-  return t.slice(0,5);
-}
 
+function calcScore(roas,ctr,c){let s=0;if(roas>=5)s+=35;else if(roas>=3)s+=25;else if(roas>=2)s+=15;else s+=5;if(ctr>=3)s+=25;else if(ctr>=1.5)s+=18;else if(ctr>=0.8)s+=10;else s+=3;if(c.status==='ativa')s+=10;if(c.conversions>50)s+=20;else if(c.conversions>20)s+=14;else s+=6;return Math.min(s,100);}
 // ─── AI ANALYSIS PAGE ─────────────────────────────────────────
 function renderAIAnalysis(){
   const camps=getFilteredCampaigns();
@@ -2404,7 +2464,7 @@ async function syncAccountNow(id){
     if (n > 0) {
       state.updateLog.unshift({ time: new Date().toISOString(), msg: `${n} campanha(s) sincronizada(s) de ${acc.name}`, type: 'success' });
       saveState();
-      renderDashboard(); renderCampaigns(); renderTopAds(); renderImprovements();
+      renderDashboard(); renderCampaigns(); renderTopAds(); renderStrategies();
       showToast(`✅ ${n} campanha(s) sincronizada(s)!`, 'success');
     } else {
       showToast('Nenhuma campanha encontrada no período selecionado', 'info');

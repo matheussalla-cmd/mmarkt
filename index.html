@@ -59,9 +59,8 @@
         <span>🎯</span><span class="nav-label">Campanhas</span>
       </button>
       <div class="nav-group-label">Inteligência</div>
-      <button class="nav-btn" data-page="improvements" onclick="go('improvements',this)">
-        <span>🚀</span><span class="nav-label">Melhorias</span>
-        <span class="nav-badge ai-badge">IA</span>
+      <button class="nav-btn" data-page="strategies" onclick="go('strategies',this)">
+        <span>🧭</span><span class="nav-label">Estratégias de Campanhas</span>
       </button>
       <button class="nav-btn nav-btn-ai" data-page="aianalysis" onclick="go('aianalysis',this)">
         <span>🤖</span><span class="nav-label">Análise com IA</span>
@@ -371,13 +370,27 @@
       <!-- ── TOP ADS (removido – redirecionado para Campanhas) ── -->
       <section class="page" id="page-topads" style="display:none!important"></section>
 
-      <!-- ── IMPROVEMENTS ── -->
-      <section class="page" id="page-improvements">
+      <!-- ── ESTRATÉGIAS DE CAMPANHAS ── -->
+      <section class="page" id="page-strategies">
         <div class="impr-intro">
-          <h3>🚀 O que melhorar em cada campanha</h3>
-          <p>Score automático e recomendações baseadas nos dados de performance. Para análise profunda, use a IA.</p>
+          <h3>🧭 Estratégias de Campanhas</h3>
+          <p>Diagnóstico e plano de ação por campanha, calculados com os dados reais puxados pela API do Meta Ads.</p>
         </div>
-        <div id="imprGrid"></div>
+        <div class="strat-toolbar">
+          <select class="f-sel" id="stObjective" onchange="renderStrategies()"><option value="all">Todos os objetivos</option></select>
+          <select class="f-sel" id="stStatus" onchange="renderStrategies()">
+            <option value="open">Ativas + Pausadas</option><option value="ativa">Somente ativas</option>
+            <option value="pausada">Somente pausadas</option><option value="encerrada">Encerradas</option><option value="all">Todas</option>
+          </select>
+          <select class="f-sel" id="stPriority" onchange="renderStrategies()">
+            <option value="all">Todas as prioridades</option><option value="critical">🔴 Crítico</option>
+            <option value="optimize">🟡 Otimizar</option><option value="healthy">🟢 Saudável</option>
+          </select>
+          <button class="btn-primary" id="stSyncBtn" onclick="syncStrategies()">↻ Atualizar via API Meta</button>
+          <span class="strat-sync" id="stSyncInfo"></span>
+        </div>
+        <div class="strat-kpis" id="stKpis"></div>
+        <div id="stGrid"></div>
       </section>
 
       <!-- ── AI ANALYSIS ── -->
