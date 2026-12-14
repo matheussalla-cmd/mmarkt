@@ -161,8 +161,7 @@ body.light .src-api { background: rgba(5,150,105,.12); color: #059669; }
 .sb-logo-img    { filter: none; }
 
 /* Light mode: invert white to dark, keep gold accent */
-body.light .login-logo-img,
-body.light .sb-logo-img {
+body.light .login-logo-img {
   filter: brightness(0) saturate(100%) invert(8%) sepia(10%) saturate(800%) hue-rotate(180deg) brightness(0.15);
 }
 *{box-sizing:border-box;margin:0;padding:0;}
@@ -1178,3 +1177,6 @@ body.light .sb-owner-card{background:var(--bg3);border-color:var(--border);}
 .sb-next-upd{display:flex;align-items:center;gap:8px;padding:6px 20px 8px;font-size:11px;color:var(--text2);white-space:nowrap;}
 .sb-next-upd b{color:var(--orange);font-weight:700;}
 .sidebar.collapsed .sb-next-upd{display:none;}
+
+/* Logo do menu: nunca recebe filtro, em nenhum tema */
+.sb-logo-img, body.light .sb-logo-img { filter: none !important; }
